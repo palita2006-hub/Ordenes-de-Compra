@@ -3,14 +3,14 @@
     "usuario": "joseleon",
     "nombre": "Jose Leon",
     "cargo": "Gerente General",
-    "clave": "Velofast2026",
+    "clave_hash": "68289949177e3d2c10df2fe65c230529fb78a419c14164873dcdc2dbf6a78ad6",
     "rol": "admin"
   },
   {
     "usuario": "operaciones",
     "nombre": "Operaciones Velofast",
     "cargo": "Encargado de Compras",
-    "clave": "Compras2026",
+    "clave_hash": "90270432db3aa05e17ed5eeaa9c5c76df71e39f299287ce3079bdd435f545129",
     "rol": "operador"
   }
 ]
