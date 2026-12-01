@@ -982,12 +982,55 @@ function cerrarYGuardarDrive() {
   mostrarNotificacion('Configuración de Google Drive guardada.', 'success');
 }
 
+function validarUrlWebhook(url) {
+  if (!url) {
+    throw new Error('Ingresa primero la URL de la aplicación web de Google Apps Script.');
+  }
+  if (url.includes('/home/projects/')) {
+    throw new Error('Pegaste la URL del editor de proyectos. Debes usar Implementar → Nueva implementación → Aplicación web y copiar la URL que termina en /exec.');
+  }
+  if (url.endsWith('/dev')) {
+    throw new Error('La URL termina en /dev (modo prueba privada). Usa la URL de implementación publicada que termina en /exec.');
+  }
+  if (!url.includes('/macros/s/') || !url.endsWith('/exec')) {
+    throw new Error('La URL no parece válida. Debe empezar por https://script.google.com/macros/s/... y terminar en /exec.');
+  }
+}
+
+async function enviarAWebhookDrive(url, payload) {
+  validarUrlWebhook(url);
+
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      mode: 'cors',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+  } catch (networkErr) {
+    throw new Error(
+      'El navegador bloqueó o no pudo alcanzar Apps Script (' + (networkErr.message || 'Failed to fetch') + ').\n\n' +
+      'Verifica 2 cosas:\n' +
+      '1) En Apps Script → Implementar → Administrar implementaciones, "Quién tiene acceso" DEBE estar en "Cualquier usuario" (Anyone).\n' +
+      '2) Si usas Brave, prueba desactivar brevemente el escudo de Brave (ícono del león) para esta página.'
+    );
+  }
+
+  const rawText = await res.text();
+  try {
+    return JSON.parse(rawText);
+  } catch (parseErr) {
+    if (rawText.includes('accounts.google.com') || rawText.includes('ServiceLogin')) {
+      throw new Error('Google pidió iniciar sesión. Cambia "Quién tiene acceso" a "Cualquier usuario" (Anyone) en la implementación de Apps Script.');
+    }
+    throw new Error(`Respuesta inesperada de Apps Script (HTTP ${res.status}). Verifica que guardaste el código antes de hacer "Nueva implementación".`);
+  }
+}
+
 async function probarWebhookDrive() {
   const url = dom.driveWebhookUrl.value.trim();
-  if (!url) {
-    alert('Ingresa primero la URL de la aplicación web de Google Apps Script.');
-    return;
-  }
 
   dom.btnProbarDriveWebhook.disabled = true;
   dom.btnProbarDriveWebhook.innerHTML = '<span class="animate-spin mr-1">⌛</span> Probando...';
@@ -1000,22 +1043,15 @@ async function probarWebhookDrive() {
       folder: dom.driveFolderName.value.trim() || 'Ordenes de Compra'
     };
 
-    const res = await fetch(url, {
-      method: 'POST',
-      mode: 'cors',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(testPayload)
-    });
-
-    const data = await res.json();
+    const data = await enviarAWebhookDrive(url, testPayload);
     if (data.status === 'success') {
       alert(`¡Conexión Exitosa con Google Drive y Sheets!\n${data.message || 'Carpeta verificada: "' + (dom.driveFolderName.value || 'Ordenes de Compra') + '"'}`);
     } else {
-      alert(`Google Drive respondió: ${data.message}`);
+      alert(`Google Drive respondió con error:\n${data.message}`);
     }
   } catch (err) {
     console.error(err);
-    alert('Error al conectar con Apps Script.');
+    alert(err.message || 'Error al conectar con Apps Script.');
   } finally {
     dom.btnProbarDriveWebhook.disabled = false;
     dom.btnProbarDriveWebhook.innerHTML = '<i data-lucide="check" class="w-3.5 h-3.5 text-[#C5A059]"></i><span>Probar Conexión con Drive</span>';
@@ -1828,14 +1864,7 @@ async function guardarEnGoogleDrive(mostrarAlertaSiNoConfigurado = true, docPrec
         registro: registro
       };
 
-      const res = await fetch(state.drive.webhookUrl, {
-        method: 'POST',
-        mode: 'cors',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
-      });
-
-      const data = await res.json();
+      const data = await enviarAWebhookDrive(state.drive.webhookUrl, payload);
       if (data.status === 'success') {
         guardadoExitoso = true;
         mostrarNotificacion(`✅ Guardado en Drive y Planilla: ${nombreArchivo}`, 'success');
