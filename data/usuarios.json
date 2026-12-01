@@ -1,0 +1,16 @@
+[
+  {
+    "usuario": "joseleon",
+    "nombre": "Jose Leon",
+    "cargo": "Gerente General",
+    "clave": "Velofast2026",
+    "rol": "admin"
+  },
+  {
+    "usuario": "operaciones",
+    "nombre": "Operaciones Velofast",
+    "cargo": "Encargado de Compras",
+    "clave": "Compras2026",
+    "rol": "operador"
+  }
+]

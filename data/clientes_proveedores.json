@@ -1,0 +1,29 @@
+[
+  {
+    "id": "1",
+    "nombre": "TROLOP SPA",
+    "rut": "78.151.321-0",
+    "contacto": "+56 9 8765 4321",
+    "email": "contacto@trolop.cl",
+    "direccion": "Santiago, Chile",
+    "terminos_pago": "30 días contra factura"
+  },
+  {
+    "id": "2",
+    "nombre": "COMERCIAL DEL VALLE LTDA",
+    "rut": "76.543.210-K",
+    "contacto": "ventas@comercialvalle.cl",
+    "email": "ventas@comercialvalle.cl",
+    "direccion": "Av. Providencia 1234, Santiago",
+    "terminos_pago": "30 días contra factura"
+  },
+  {
+    "id": "3",
+    "nombre": "DISTRIBUIDORA ANDINA SPA",
+    "rut": "77.123.456-8",
+    "contacto": "+56 2 2456 7890",
+    "email": "ventas@andinaspa.cl",
+    "direccion": "Av. El Cortijo 2000, Conchalí",
+    "terminos_pago": "Contado contra entrega"
+  }
+]
