@@ -994,6 +994,7 @@ async function probarWebhookDrive() {
 
   try {
     const testPayload = {
+      isTest: true,
       filename: 'prueba_velofast.pdf',
       pdfBase64: 'JVBERi0xLjQKJcTl8uXrCg==',
       folder: dom.driveFolderName.value.trim() || 'Ordenes de Compra'
@@ -1008,7 +1009,7 @@ async function probarWebhookDrive() {
 
     const data = await res.json();
     if (data.status === 'success') {
-      alert(`¡Conexión Exitosa con Google Drive!\nSe guardó la prueba en la carpeta "${dom.driveFolderName.value}".`);
+      alert(`¡Conexión Exitosa con Google Drive y Sheets!\n${data.message || 'Carpeta verificada: "' + (dom.driveFolderName.value || 'Ordenes de Compra') + '"'}`);
     } else {
       alert(`Google Drive respondió: ${data.message}`);
     }
@@ -1742,6 +1743,42 @@ function generarNombreArchivo() {
   return `OC_${numeroOC}_${provLimpio}.pdf`;
 }
 
+function construirRegistroHistorialActual() {
+  const subtotal = state.items.reduce((acc, it) => acc + (it.cantidad * it.unitario), 0);
+  const iva19 = Math.round(subtotal * 0.19);
+  const total = subtotal + iva19;
+  const ahora = new Date();
+
+  return {
+    id: dom.ocNumero.value || String(Date.now()),
+    numero_oc: dom.ocNumero.value || '15092026',
+    fecha: dom.ocFecha.value || ahora.toISOString().split('T')[0],
+    hora: ahora.toLocaleTimeString('es-CL'),
+    proveedor: dom.provNombre.value || 'TROLOP SPA',
+    rut_proveedor: dom.provRut.value || '78.151.321-0',
+    contacto: dom.provContacto.value || '-',
+    items_resumen: state.items.map(it => `${it.cantidad}x ${it.descripcion}`).join('; '),
+    subtotal_neto: subtotal,
+    iva: iva19,
+    total_clp: total,
+    terminos_pago: dom.ocTerminosPago.value || '30 días contra factura',
+    solicitante: dom.ocSolicitante.value || 'Jose Leon',
+    observaciones: dom.ocObservaciones.value || '',
+    datos_completos: {
+      numero_oc: dom.ocNumero.value,
+      fecha: dom.ocFecha.value,
+      proveedor_nombre: dom.provNombre.value,
+      proveedor_rut: dom.provRut.value,
+      proveedor_contacto: dom.provContacto.value,
+      direccion_entrega: dom.ocDireccionEntrega.value,
+      terminos_pago: dom.ocTerminosPago.value,
+      solicitante: dom.ocSolicitante.value,
+      observaciones: dom.ocObservaciones.value,
+      items: JSON.parse(JSON.stringify(state.items))
+    }
+  };
+}
+
 // Descarga + Registro en Historial + Auto-guardado en Drive
 async function ejecutarDescargaConAutoGuardado(registrarHist = true) {
   const doc = construirDocPDF();
@@ -1750,51 +1787,17 @@ async function ejecutarDescargaConAutoGuardado(registrarHist = true) {
   doc.save(nombreArchivo);
   mostrarNotificacion(`Descargando PDF: ${nombreArchivo}`, 'success');
 
-  // Registrar en Historial de Órdenes emitidas
+  const registroActual = construirRegistroHistorialActual();
   if (registrarHist) {
-    const subtotal = state.items.reduce((acc, it) => acc + (it.cantidad * it.unitario), 0);
-    const iva19 = Math.round(subtotal * 0.19);
-    const total = subtotal + iva19;
-    const ahora = new Date();
-
-    const ocHistorialItem = {
-      id: dom.ocNumero.value || String(Date.now()),
-      numero_oc: dom.ocNumero.value || '15092026',
-      fecha: dom.ocFecha.value || ahora.toISOString().split('T')[0],
-      hora: ahora.toLocaleTimeString('es-CL'),
-      proveedor: dom.provNombre.value || 'TROLOP SPA',
-      rut_proveedor: dom.provRut.value || '78.151.321-0',
-      contacto: dom.provContacto.value || '-',
-      items_resumen: state.items.map(it => `${it.cantidad}x ${it.descripcion}`).join('; '),
-      subtotal_neto: subtotal,
-      iva: iva19,
-      total_clp: total,
-      terminos_pago: dom.ocTerminosPago.value || '30 días contra factura',
-      solicitante: dom.ocSolicitante.value || 'Jose Leon',
-      observaciones: dom.ocObservaciones.value || '',
-      datos_completos: {
-        numero_oc: dom.ocNumero.value,
-        fecha: dom.ocFecha.value,
-        proveedor_nombre: dom.provNombre.value,
-        proveedor_rut: dom.provRut.value,
-        proveedor_contacto: dom.provContacto.value,
-        direccion_entrega: dom.ocDireccionEntrega.value,
-        terminos_pago: dom.ocTerminosPago.value,
-        solicitante: dom.ocSolicitante.value,
-        observaciones: dom.ocObservaciones.value,
-        items: JSON.parse(JSON.stringify(state.items))
-      }
-    };
-
-    await registrarEnHistorial(ocHistorialItem);
+    await registrarEnHistorial(registroActual);
   }
 
   if (state.drive.autoSave && (state.drive.webhookUrl || state.drive.localPath)) {
-    await guardarEnGoogleDrive(false, doc, nombreArchivo);
+    await guardarEnGoogleDrive(false, doc, nombreArchivo, registroActual);
   }
 }
 
-async function guardarEnGoogleDrive(mostrarAlertaSiNoConfigurado = true, docPreconstruido = null, nombrePreconstruido = null) {
+async function guardarEnGoogleDrive(mostrarAlertaSiNoConfigurado = true, docPreconstruido = null, nombrePreconstruido = null, registroPreconstruido = null) {
   const tieneDrive = Boolean(state.drive.webhookUrl || state.drive.localPath);
   if (!tieneDrive) {
     if (mostrarAlertaSiNoConfigurado) {
@@ -1806,6 +1809,10 @@ async function guardarEnGoogleDrive(mostrarAlertaSiNoConfigurado = true, docPrec
 
   const doc = docPreconstruido || construirDocPDF();
   const nombreArchivo = nombrePreconstruido || generarNombreArchivo();
+  const registro = registroPreconstruido || construirRegistroHistorialActual();
+  if (!registroPreconstruido) {
+    await registrarEnHistorial(registro);
+  }
   const pdfBase64 = doc.output('datauristring').split(',')[1];
 
   mostrarEstado(true, 'Guardando orden en Google Drive...');
@@ -1817,7 +1824,8 @@ async function guardarEnGoogleDrive(mostrarAlertaSiNoConfigurado = true, docPrec
       const payload = {
         filename: nombreArchivo,
         pdfBase64: pdfBase64,
-        folder: state.drive.folderName || 'Ordenes de Compra'
+        folder: state.drive.folderName || 'Ordenes de Compra',
+        registro: registro
       };
 
       const res = await fetch(state.drive.webhookUrl, {
@@ -1830,7 +1838,7 @@ async function guardarEnGoogleDrive(mostrarAlertaSiNoConfigurado = true, docPrec
       const data = await res.json();
       if (data.status === 'success') {
         guardadoExitoso = true;
-        mostrarNotificacion(`✅ Guardado en Google Drive: ${nombreArchivo}`, 'success');
+        mostrarNotificacion(`✅ Guardado en Drive y Planilla: ${nombreArchivo}`, 'success');
       } else {
         throw new Error(data.message || 'Error de Google Drive');
       }
