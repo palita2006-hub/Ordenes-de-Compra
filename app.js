@@ -66,6 +66,43 @@ const formatoCLP = new Intl.NumberFormat('es-CL', {
   maximumFractionDigits: 0
 });
 
+function formatearFechaDDMMAAAA(fechaValor) {
+  if (!fechaValor) {
+    const hoy = new Date();
+    const d = String(hoy.getDate()).padStart(2, '0');
+    const m = String(hoy.getMonth() + 1).padStart(2, '0');
+    const y = hoy.getFullYear();
+    return `${d}/${m}/${y}`;
+  }
+  const str = String(fechaValor).trim();
+  const matchIso = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (matchIso) {
+    return `${matchIso[3]}/${matchIso[2]}/${matchIso[1]}`;
+  }
+  const matchLat = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (matchLat) {
+    return `${matchLat[1].padStart(2, '0')}/${matchLat[2].padStart(2, '0')}/${matchLat[3]}`;
+  }
+  return str;
+}
+
+function normalizarFechaInputISO(fechaValor) {
+  if (!fechaValor) {
+    const hoy = new Date();
+    const d = String(hoy.getDate()).padStart(2, '0');
+    const m = String(hoy.getMonth() + 1).padStart(2, '0');
+    const y = hoy.getFullYear();
+    return `${y}-${m}-${d}`;
+  }
+  const str = String(fechaValor).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+  const matchLat = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (matchLat) {
+    return `${matchLat[3]}-${matchLat[2].padStart(2, '0')}-${matchLat[1].padStart(2, '0')}`;
+  }
+  return str;
+}
+
 // Elementos del DOM
 const dom = {
   // Login
@@ -492,7 +529,7 @@ function renderizarHistorial(filtro = '') {
     tr.className = 'hover:bg-[#FFFDF9] transition border-b border-slate-100 text-xs';
     tr.innerHTML = `
       <td class="py-2.5 px-3 whitespace-nowrap text-slate-500 font-mono">
-        ${escapeHtml(item.fecha)} <span class="text-[10px] text-slate-400">${escapeHtml(item.hora || '')}</span>
+        ${escapeHtml(formatearFechaDDMMAAAA(item.fecha))} <span class="text-[10px] text-slate-400">${escapeHtml(item.hora || '')}</span>
       </td>
       <td class="py-2.5 px-3 font-bold font-mono text-[#16213E]">${escapeHtml(item.numero_oc)}</td>
       <td class="py-2.5 px-3">
@@ -566,7 +603,7 @@ function cargarOrdenEnEditor(datos) {
   if (!datos) return;
   dom.ocNumero.value = datos.numero_oc || '15092026';
   dom.viewOcNumero.textContent = dom.ocNumero.value;
-  dom.ocFecha.value = datos.fecha || new Date().toISOString().split('T')[0];
+  dom.ocFecha.value = normalizarFechaInputISO(datos.fecha);
 
   dom.provNombre.value = datos.proveedor_nombre || '';
   dom.provRut.value = datos.proveedor_rut || '';
@@ -597,7 +634,7 @@ function exportarHistorialExcel() {
 
   const dataExcel = state.historial.map((h, i) => ({
     "N°": i + 1,
-    "Fecha Emisión": h.fecha,
+    "Fecha Emisión": formatearFechaDDMMAAAA(h.fecha),
     "Hora": h.hora || '',
     "N° Orden de Compra": h.numero_oc,
     "Proveedor / Razón Social": h.proveedor,
@@ -638,7 +675,7 @@ function exportarHistorialCsv() {
 
   const headers = ["Fecha", "Hora", "N° OC", "Proveedor", "RUT Proveedor", "Contacto", "Items", "Subtotal Neto", "IVA 19%", "Total CLP", "Condicion Pago", "Solicitante", "Observaciones"];
   const rows = state.historial.map(h => [
-    h.fecha,
+    formatearFechaDDMMAAAA(h.fecha),
     h.hora || '',
     h.numero_oc,
     `"${(h.proveedor || '').replace(/"/g, '""')}"`,
@@ -992,8 +1029,9 @@ function validarUrlWebhook(url) {
   if (url.endsWith('/dev')) {
     throw new Error('La URL termina en /dev (modo prueba privada). Usa la URL de implementación publicada que termina en /exec.');
   }
-  if (!url.includes('/macros/s/') || !url.endsWith('/exec')) {
-    throw new Error('La URL no parece válida. Debe empezar por https://script.google.com/macros/s/... y terminar en /exec.');
+  const urlLimpia = url.split('?')[0];
+  if (!/^https:\/\/script\.google\.com\/.*\/s\/[^/]+\/exec$/i.test(urlLimpia)) {
+    throw new Error('La URL no parece válida. Debe ser una Aplicación Web de Google Apps Script que termine en /exec.');
   }
 }
 
@@ -1428,9 +1466,7 @@ function aplicarDatosAFormulario(datos) {
     if (datos.despacho.terminos_pago) dom.ocTerminosPago.value = datos.despacho.terminos_pago;
     if (datos.despacho.solicitante) dom.ocSolicitante.value = datos.despacho.solicitante;
   }
-  if (datos.observaciones) {
-    dom.ocObservaciones.value = datos.observaciones;
-  }
+  dom.ocObservaciones.value = datos.observaciones || '';
   if (Array.isArray(datos.items) && datos.items.length > 0) {
     state.items = datos.items.map(it => ({
       descripcion: it.descripcion || 'Ítem sin descripción',
@@ -1563,7 +1599,7 @@ function construirDocPDF() {
   });
 
   const numeroOC = dom.ocNumero.value || '15092026';
-  const fechaOC = dom.ocFecha.value || new Date().toISOString().split('T')[0];
+  const fechaOC = formatearFechaDDMMAAAA(dom.ocFecha.value);
 
   // 1. Barra superior decorativa
   doc.setFillColor(...PALETA.navy);
@@ -1707,18 +1743,20 @@ function construirDocPDF() {
     finalY = 20;
   }
 
-  // 5. Observaciones
-  const obs = dom.ocObservaciones.value || 'Factura de Referencia N° 83 emitida el 30 de septiembre de 2026.';
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
-  doc.setTextColor(...PALETA.navy);
-  doc.text('OBSERVACIONES:', 14, finalY);
+  // 5. Observaciones (solo si el usuario ingresó texto)
+  const obs = (dom.ocObservaciones.value || '').trim();
+  if (obs) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(...PALETA.navy);
+    doc.text('OBSERVACIONES:', 14, finalY);
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.5);
-  doc.setTextColor(...PALETA.textMuted);
-  const splitObs = doc.splitTextToSize(obs, 95);
-  doc.text(splitObs, 14, finalY + 4);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(...PALETA.textMuted);
+    const splitObs = doc.splitTextToSize(obs, 95);
+    doc.text(splitObs, 14, finalY + 4);
+  }
 
   // 6. Totales
   const xTotales = 130;
@@ -1788,7 +1826,7 @@ function construirRegistroHistorialActual() {
   return {
     id: dom.ocNumero.value || String(Date.now()),
     numero_oc: dom.ocNumero.value || '15092026',
-    fecha: dom.ocFecha.value || ahora.toISOString().split('T')[0],
+    fecha: formatearFechaDDMMAAAA(dom.ocFecha.value),
     hora: ahora.toLocaleTimeString('es-CL'),
     proveedor: dom.provNombre.value || 'TROLOP SPA',
     rut_proveedor: dom.provRut.value || '78.151.321-0',
